@@ -1,0 +1,280 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Libby Listener · Dock Preview</title>
+<style>
+  :root { color-scheme: dark; font: 14px/1.4 system-ui, sans-serif; }
+  * { box-sizing: border-box; }
+  body { margin: 0; height: 100dvh; display: grid; grid-template-rows: auto auto minmax(0, 1fr);
+    overflow: hidden; background: #0d1622; color: #e7eef8; }
+  .preview { padding: 12px 22px; background: #101b29; border-bottom: 1px solid #27384d; }
+  .preview h1 { margin: 0; font-size: 14px; font-weight: 680; }
+  .preview p { margin: 3px 0 0; font-size: 12px; color: #b6c7dc; }
+  .dock { background: #172537; border-bottom: 1px solid #3a5069; }
+  .bar, .options { width: min(100%, 1080px); margin: auto; padding: 8px 18px; }
+  .bar { display: grid; grid-template-columns: auto auto minmax(120px,1fr) auto auto;
+    grid-template-areas: "transport speed seek stats settings"; align-items: center; gap: 14px; }
+  .transport { grid-area: transport; display: flex; gap: 7px; }
+  button, select { min-height: 36px; border: 1px solid #4b6582; border-radius: 8px;
+    background: #24374d; color: #eef5ff; font: inherit; }
+  button { cursor: pointer; }
+  button:hover:not(:disabled), select:hover { background: #324b67; }
+  button:disabled { opacity: .45; cursor: default; }
+  button:focus-visible, select:focus-visible, input:focus-visible, main:focus-visible {
+    outline: 2px solid #bfddff; outline-offset: 2px;
+  }
+  .icon-button { width: 38px; padding: 0; display: grid; place-items: center; }
+  .primary { background: #a9cffb; color: #10253a; border-color: #a9cffb; border-radius: 50%; }
+  .primary:hover:not(:disabled) { background: #c7e2ff; }
+  .icon { display: block; }
+  .icon.play { width: 0; height: 0; border: 7px solid transparent; border-left: 11px solid currentColor;
+    border-right: 0; margin-left: 3px; }
+  .icon.pause { width: 12px; height: 13px; border-left: 4px solid currentColor; border-right: 4px solid currentColor; }
+  .icon.stop { width: 10px; height: 10px; border-radius: 1px; background: currentColor; }
+  .speed { grid-area: speed; display: flex; align-items: center; gap: 6px; font-size: 12px; color: #c5d5e8; }
+  select { min-width: 64px; padding: 0 6px; }
+  .seek { grid-area: seek; min-width: 0; }
+  .seek span { display: block; font-size: 11px; color: #c5d5e8; }
+  input[type=range] { display: block; width: 100%; height: 18px; margin: 2px 0 0; accent-color: #a9cffb; }
+  .stats { grid-area: stats; display: grid; justify-items: end; gap: 1px; font-variant-numeric: tabular-nums; }
+  .stats span { font-size: 12px; color: #eef5ff; white-space: nowrap; }
+  .stats span + span { font-size: 11px; color: #b6c7dc; }
+  .settings { grid-area: settings; padding: 0 9px; font-size: 12px; }
+  .options { display: flex; gap: 8px 20px; flex-wrap: wrap; border-top: 1px solid #3a5069; }
+  .options[hidden] { display: none; }
+  .options label { display: flex; align-items: center; gap: 5px; font-size: 12px; }
+  main { min-height: 0; overflow: auto; scroll-padding-block: 12px; }
+  article { max-width: 770px; margin: auto; padding: 30px 22px 64px; }
+  article h2 { margin: 0 0 18px; font: 600 29px/1.15 Georgia, serif; }
+  article p { margin: 0 0 17px; font: 18px/1.65 Georgia, serif; color: #dde7f4; }
+  article[data-click="true"] span[data-word] { cursor: pointer; }
+  article[data-click="true"] span[data-word]:hover { background: #283d58; border-radius: 2px; }
+  article span.current, article[data-click="true"] span.current:hover { background: #ffd66e; color: #162033; border-radius: 2px; }
+  @media (max-width: 650px) {
+    .bar { grid-template-columns: auto auto 1fr auto; grid-template-areas: "transport speed . settings" "seek seek seek stats";
+      gap: 6px 10px; padding: 7px 12px; }
+    .options { padding-inline: 12px; }
+    .preview { padding: 8px 12px; }
+    article { padding: 22px 15px 45px; }
+  }
+  @media (max-width: 360px) {
+    .speed span { display: none; }
+    .bar { gap: 5px 7px; }
+    .icon-button { width: 35px; min-height: 35px; }
+  }
+</style>
+</head>
+<body>
+<header class="preview">
+  <h1>Libby Listener · Preview</h1>
+  <p>Scroll the excerpt or click a word to start. Audio is simulated.</p>
+</header>
+<section class="dock" aria-label="Reading controls">
+  <div class="bar">
+    <div class="transport">
+      <button class="icon-button primary" id="play" type="button" aria-label="Play" title="Play"><span id="playIcon" class="icon play" aria-hidden="true"></span></button>
+      <button class="icon-button" id="stop" type="button" aria-label="Stop" title="Stop" disabled><span class="icon stop" aria-hidden="true"></span></button>
+    </div>
+    <label class="speed"><span>Speed</span><select id="speed" aria-label="Playback speed"></select></label>
+    <label class="seek">
+      <span id="position"></span>
+      <input id="seek" type="range" min="1" value="1" aria-label="Position in this part">
+    </label>
+    <div class="stats"><span id="time"></span><span id="pace"></span></div>
+    <button class="settings" id="settings" type="button" aria-expanded="false" aria-controls="options">Settings</button>
+  </div>
+  <div class="options" id="options" hidden>
+    <label><input id="clickRead" type="checkbox" checked> Click words to play</label>
+    <label><input id="highlight" type="checkbox" checked> Highlight words</label>
+  </div>
+</section>
+<main id="reader" tabindex="0" aria-label="Sample ebook">
+  <article id="sample" data-click="true">
+    <h2>The Lantern Room</h2>
+    <p>The first ferry had already crossed the bay when Mara reached the lighthouse. She set her bag on the stone steps, listened for the bell, and watched the morning light move across the harbor. Somewhere beyond the breakwater, a second boat was finding its way through the fog.</p>
+    <p>“Can you see the island?” Theo asked. Mara shook her head. “Give it a minute,” she said, pulling a folded map from her coat. The ink had faded along the edges, but the path from the landing to the old house was still marked in blue.</p>
+    <p>Inside the lantern room, they found a notebook beside the window. One entry mentioned an AI weather model, while the next described a fisherman who could tell the wind direction from the way smoke rose above the village. On the last page, someone had drawn a small circle around tomorrow’s date.</p>
+    <p>By noon, the fog had lifted enough to reveal a narrow channel between two banks of rock. Theo wanted to leave immediately, but Mara noticed that the water was still falling, and she knew how quickly the tide could turn against a small boat. They waited until the white marker came into view.</p>
+    <p>At the landing, a woman in a green coat offered them a lantern. “You’ll need it on the way home,” she said. Mara thanked her and tucked it beside the map. Beyond the trees, the last light caught the roof of the old house.</p>
+  </article>
+</main>
+<script>
+  const get = id => document.getElementById(id);
+  const reader = get('reader');
+  const sample = get('sample');
+  const paragraphs = [...sample.querySelectorAll('p')];
+  const play = get('play');
+  const stop = get('stop');
+  const seek = get('seek');
+  const speed = get('speed');
+  const words = [];
+  const starts = [];
+
+  for (const [paragraph, element] of paragraphs.entries()) {
+    const text = element.textContent.trim();
+    const tokens = [...new Intl.Segmenter('en-US', { granularity: 'word' }).segment(text)].filter(item => item.isWordLike);
+    starts.push(words.length);
+    element.replaceChildren();
+    let end = 0;
+    tokens.forEach(({ segment, index }, i) => {
+      element.append(text.slice(end, index));
+      const span = document.createElement('span');
+      span.dataset.word = String(words.length);
+      span.textContent = segment;
+      element.append(span);
+      end = index + segment.length;
+      const punctuation = text.slice(end, tokens[i + 1]?.index ?? text.length);
+      const pause = i === tokens.length - 1 ? 340 : /[.!?]/u.test(punctuation) ? 200 : /[,;:—]/u.test(punctuation) ? 85 : 0;
+      words.push({ span, paragraph, ms: 320 * (0.62 + Math.min(1.1, segment.length * 0.085)) + pause });
+    });
+    element.append(text.slice(end));
+  }
+
+  const suffix = Array(words.length + 1).fill(0);
+  for (let i = words.length - 1; i >= 0; i -= 1) suffix[i] = words[i].ms + suffix[i + 1];
+  for (let tenth = 5; tenth <= 20; tenth += 1) {
+    speed.add(new Option(tenth / 10 + '×', String(tenth / 10), false, tenth === 13));
+  }
+  seek.max = String(paragraphs.length);
+
+  let index = 0;
+  let left = words[0].ms;
+  let state = 'ready';
+  let timer = null;
+  let started = 0;
+  let rateAtStart = 1;
+  let dragging = false;
+  let highlighted = null;
+
+  function position(paragraph) {
+    const label = 'Paragraph ' + (paragraph + 1) + ' of ' + paragraphs.length;
+    get('position').textContent = label;
+    seek.setAttribute('aria-valuetext', label);
+  }
+
+  function reveal(element) {
+    const pane = reader.getBoundingClientRect();
+    const rect = element.getBoundingClientRect();
+    if (rect.top < pane.top + 10) reader.scrollTop += rect.top - pane.top - 12;
+    else if (rect.bottom > pane.bottom - 10) reader.scrollTop += rect.bottom - pane.bottom + 12;
+  }
+
+  function paint() {
+    const word = words[index];
+    const rate = Number(speed.value);
+    if (!dragging) {
+      seek.value = String(word.paragraph + 1);
+      position(word.paragraph);
+    }
+    const ms = state === 'ended' ? 0 : (left + suffix[index + 1]) / rate;
+    const seconds = Math.ceil(ms / 5000) * 5;
+    get('time').textContent = ms === 0 ? 'End of sample'
+      : ms < 5000 ? '<5s left'
+      : seconds < 60 ? '≈ ' + seconds + 's left' : '≈ ' + Math.ceil(seconds / 60) + 'm left';
+    get('pace').textContent = '≈ ' + Math.round(words.length * 60000 * rate / suffix[0]) + ' WPM';
+
+    const shown = get('highlight').checked && (state === 'playing' || state === 'paused') ? word.span : null;
+    if (shown !== highlighted) {
+      highlighted?.classList.remove('current');
+      shown?.classList.add('current');
+      highlighted = shown;
+    }
+
+    const action = state === 'playing' ? 'Pause' : state === 'paused' ? 'Resume' : 'Play';
+    play.setAttribute('aria-label', action);
+    play.title = action;
+    get('playIcon').className = 'icon ' + (state === 'playing' ? 'pause' : 'play');
+    stop.disabled = state === 'ready' || state === 'ended';
+  }
+
+  function cancel(keepProgress = false) {
+    if (timer === null) return;
+    clearTimeout(timer);
+    timer = null;
+    if (keepProgress) left = Math.max(0, left - (performance.now() - started) * rateAtStart);
+  }
+
+  function schedule() {
+    if (get('highlight').checked) reveal(words[index].span);
+    started = performance.now();
+    rateAtStart = Number(speed.value);
+    timer = setTimeout(() => {
+      timer = null;
+      if (index + 1 === words.length) {
+        left = 0;
+        state = 'ended';
+        paint();
+        return;
+      }
+      index += 1;
+      left = words[index].ms;
+      paint();
+      schedule();
+    }, left / rateAtStart);
+  }
+
+  function jump(target, start = state === 'playing') {
+    cancel();
+    index = target;
+    left = words[index].ms;
+    state = start ? 'playing' : state === 'paused' ? 'paused' : 'ready';
+    reveal(words[index].span);
+    paint();
+    if (start) schedule();
+  }
+
+  play.addEventListener('click', () => {
+    if (state === 'playing') {
+      cancel(true);
+      state = 'paused';
+      paint();
+    } else if (state === 'ended') {
+      jump(0, true);
+    } else {
+      state = 'playing';
+      paint();
+      schedule();
+    }
+  });
+  stop.addEventListener('click', () => {
+    cancel();
+    state = 'ready';
+    left = words[index].ms;
+    paint();
+  });
+  seek.addEventListener('input', () => {
+    dragging = true;
+    position(Number(seek.value) - 1);
+  });
+  seek.addEventListener('change', () => {
+    dragging = false;
+    jump(starts[Number(seek.value) - 1]);
+  });
+  speed.addEventListener('change', () => {
+    if (state === 'playing') {
+      cancel(true);
+      schedule();
+    }
+    paint();
+  });
+  get('settings').addEventListener('click', event => {
+    const expanded = get('options').hidden;
+    get('options').hidden = !expanded;
+    event.currentTarget.setAttribute('aria-expanded', String(expanded));
+  });
+  get('clickRead').addEventListener('change', event => {
+    sample.dataset.click = String(event.currentTarget.checked);
+  });
+  get('highlight').addEventListener('change', paint);
+  sample.addEventListener('click', event => {
+    if (!get('clickRead').checked || event.detail !== 1 || event.shiftKey || event.ctrlKey
+      || event.metaKey || event.altKey || window.getSelection()?.isCollapsed === false) return;
+    const word = event.target.closest('[data-word]');
+    if (word) jump(Number(word.dataset.word), true);
+  });
+  paint();
+</script>
+</body>
+</html>

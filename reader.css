@@ -1,0 +1,9 @@
+#libby-listener-panel + .read-from-here-scroller {
+  flex: 1 1 0;
+  min-height: 0;
+}
+
+::highlight(libby-listener-current-word) {
+  background-color: #ffd66e;
+  color: #162033;
+}
