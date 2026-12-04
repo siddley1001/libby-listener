@@ -1,0 +1,25 @@
+{
+  "manifest_version": 3,
+  "name": "Libby Listener",
+  "description": "Listen to the current section in Libby's Read From Here mode with an installed voice.",
+  "version": "1.5.0",
+  "host_permissions": [
+    "https://*.read.libbyapp.com/*"
+  ],
+  "content_scripts": [
+    {
+      "matches": [
+        "https://*.read.libbyapp.com/*"
+      ],
+      "all_frames": true,
+      "match_origin_as_fallback": true,
+      "run_at": "document_end",
+      "js": [
+        "listener.js"
+      ],
+      "css": [
+        "reader.css"
+      ]
+    }
+  ]
+}
